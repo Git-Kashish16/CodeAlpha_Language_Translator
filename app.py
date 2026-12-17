@@ -8,11 +8,6 @@ st.caption("Type text, pick languages, get an instant translation. Built for Cod
 names = language_names()
 st.session_state.setdefault("result", None)
 
-
-def swap_languages():
-    # Runs before the widgets are drawn, so changing their values is allowed
-    st.session_state.src, st.session_state.tgt = st.session_state.tgt, st.session_state.src
-
 col1, col_swap, col2 = st.columns([5, 1, 5])
 with col1:
     source = st.selectbox("From", ["auto"] + names, index=0,
@@ -20,8 +15,9 @@ with col1:
 with col_swap:
     st.write("")
     st.write("")
-    st.button("⇄", help="Swap languages", on_click=swap_languages,
-              disabled=st.session_state.src == "auto")
+    if st.button("⇄", help="Swap languages", disabled=st.session_state.src == "auto"):
+        st.session_state.src, st.session_state.tgt = st.session_state.tgt, st.session_state.src
+        st.rerun()
 with col2:
     target = st.selectbox("To", names, index=names.index("hindi"), format_func=str.title, key="tgt")
 
