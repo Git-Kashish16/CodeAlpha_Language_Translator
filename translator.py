@@ -1,6 +1,7 @@
 """Translation + text-to-speech helpers (deep-translator wraps Google Translate, no API key needed)."""
 from io import BytesIO
 
+import requests
 from deep_translator import GoogleTranslator
 from gtts import gTTS
 from gtts.lang import tts_langs
@@ -20,7 +21,40 @@ def translate(text: str, source: str = "auto", target: str = "hindi") -> str:
     if not text:
         raise ValueError("Please enter some text to translate.")
     src = "auto" if source == "auto" else LANGUAGES[source]
-    return GoogleTranslator(source=src, target=LANGUAGES[target]).translate(text)
+    tgt = LANGUAGES[target]
+    # Try each service in turn: the free ones can refuse requests from shared cloud servers
+    for service in (_google, _google_backup, _mymemory):
+        try:
+            result = service(text, src, tgt)
+            if result:
+                return result
+        except Exception as e:
+            print(f"{service.__name__} failed: {e}")
+    raise RuntimeError("All translation services are busy. Wait a minute and try again.")
+
+
+def _google(text, src, tgt):
+    return GoogleTranslator(source=src, target=tgt).translate(text)
+
+
+def _google_backup(text, src, tgt):
+    r = requests.get("https://translate.googleapis.com/translate_a/single",
+                     params={"client": "gtx", "sl": src, "tl": tgt, "dt": "t", "q": text}, timeout=10)
+    r.raise_for_status()
+    return "".join(part[0] for part in r.json()[0] if part[0])
+
+
+def _mymemory(text, src, tgt):
+    if len(text.encode("utf-8")) > 500:
+        raise ValueError("MyMemory accepts only short texts")
+    src = "Autodetect" if src == "auto" else src
+    r = requests.get("https://api.mymemory.translated.net/get",
+                     params={"q": text, "langpair": f"{src}|{tgt}"}, timeout=10)
+    r.raise_for_status()
+    data = r.json()
+    if int(data["responseStatus"]) != 200:
+        raise RuntimeError(data.get("responseDetails"))
+    return data["responseData"]["translatedText"]
 
 
 def speakable(language_name: str) -> bool:
